@@ -220,3 +220,14 @@ Style: the game's dark look, portrait phone first and readable on a desktop. Hea
 Full types in src/duel.ts, no `any`, no @ts-ignore. Single player must not change: name entry, leaderboard and the 25-second return still work.
 src/main.ts has @ts-nocheck, so the build does not report missing imports. Search main.ts for every name you added, moved or whose import you changed, and make sure each one is imported. Finish by running `npm test` and `npm run build`.
 ```
+
+## D7. Connection fixes
+
+```text
+Read docs/duel-plan.md first, "Reconnect". Fix two problems in the connection, with a test for each.
+
+1. Two tabs with the same player id replace each other forever, because the replaced tab reconnects. In relay/src/index.ts, close a replaced connection with code 4001 instead of 1000. In src/net.ts, when the socket closes with code 4001, do not reconnect: set the status to 'closed'. In src/duel.ts, show "This duel is open in another tab" in that case, with only a button back to the start screen.
+2. A player who is disconnected when the round ends never gets the result, so their screen waits forever. In relay/src/room.ts, keep the last end message, also in toJSON and fromJSON. When a player joins while the phase is 'result', send them that message again right after the room message. Clear it when a new round starts or the room returns to the lobby. In src/duel.ts, receiving the same result twice must not change anything.
+
+Change only relay/src/index.ts, relay/src/room.ts, src/net.ts, src/duel.ts and the test files. No `any`, no @ts-ignore. Finish by running `npm run relay:check`, `npm test` and `npm run build`.
+```
