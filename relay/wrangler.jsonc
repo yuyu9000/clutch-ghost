@@ -1,0 +1,23 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "clutch-ghost-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOMS",
+        "class_name": "DuelRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["DuelRoom"]
+    }
+  ],
+  "vars": {
+    "ALLOWED_ORIGINS": "http://localhost:5173"
+  }
+}

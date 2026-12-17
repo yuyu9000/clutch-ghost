@@ -51,6 +51,10 @@ export interface Delivery {
   message: ServerMessage;
 }
 
+export type JoinResult =
+  | { seat: Seat; deliveries: Delivery[] }
+  | { seat: null; error: ErrorCode };
+
 function isLevel(level: string): level is Level {
   return level === 'normal' || level === 'hard' || level === 'pro' || level === 'impossible';
 }
@@ -84,21 +88,22 @@ export class Room {
     this.seats = [null, null];
   }
 
-  join(id: string, create: boolean, now: number, replySeat: Seat = 0): Delivery[] {
+  join(id: string, create: boolean, now: number): JoinResult {
     this.lastActivityAt = now;
-    if (this.expired) return this.error(replySeat, 'room_full');
-    if (create && this.seats.some((player) => player !== null)) return this.error(replySeat, 'room_taken');
+    if (this.expired) return { seat: null, error: 'room_full' };
+    if (create && this.seats.some((player) => player !== null)) return { seat: null, error: 'room_taken' };
 
     let seat = this.seats.findIndex((player) => player?.id === id);
     if (seat < 0) seat = this.seats.findIndex((player) => player === null);
-    if (seat < 0) return this.error(replySeat, 'room_full');
+    if (seat < 0) return { seat: null, error: 'room_full' };
 
-    const previous = this.seats[seat as Seat];
+    const joinedSeat = seat as Seat;
+    const previous = this.seats[joinedSeat];
     if (previous) {
       previous.connected = true;
       previous.disconnectedAt = null;
     } else {
-      this.seats[seat as Seat] = {
+      this.seats[joinedSeat] = {
         id,
         connected: true,
         ready: false,
@@ -108,7 +113,7 @@ export class Room {
       };
     }
     this.emptySince = null;
-    return this.roomMessages();
+    return { seat: joinedSeat, deliveries: this.roomMessages() };
   }
 
   message(seat: Seat, message: MessageFromPlayer, now: number): Delivery[] {
@@ -170,7 +175,10 @@ export class Room {
         break;
       }
       if (deadline.kind === 'round') {
-        deliveries.push(...this.finishRound());
+        const firstEnded = this.seats[0]?.final !== null && this.seats[0] !== null;
+        const secondEnded = this.seats[1]?.final !== null && this.seats[1] !== null;
+        const winner = firstEnded === secondEnded ? null : firstEnded ? 0 : 1;
+        deliveries.push(...this.finishRound(winner));
         continue;
       }
 
@@ -244,7 +252,7 @@ export class Room {
     return [...this.broadcast(start), ...this.roomMessages()];
   }
 
-  private finishRound(forcedWinner?: Seat, resetSeries = false): Delivery[] {
+  private finishRound(forcedWinner?: Seat | null, resetSeries = false): Delivery[] {
     const finals: [number | null, number | null] = [
       this.seats[0]?.final ?? this.seats[0]?.score ?? null,
       this.seats[1]?.final ?? this.seats[1]?.score ?? null,
@@ -335,7 +343,12 @@ export class Room {
     if (this.phase === 'playing' && this.roundDeadline !== null) entries.push({ kind: 'round', at: this.roundDeadline });
     for (const seat of [0, 1] as const) {
       const player = this.seats[seat];
-      if (player && !player.connected && player.disconnectedAt !== null) {
+      if (
+        player
+        && !player.connected
+        && player.disconnectedAt !== null
+        && !(this.phase === 'playing' && player.final !== null)
+      ) {
         const grace = this.phase === 'playing' ? PLAY_DISCONNECT_GRACE : LOBBY_DISCONNECT_GRACE;
         entries.push({ kind: 'disconnect', seat, at: player.disconnectedAt + grace });
       }

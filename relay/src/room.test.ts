@@ -4,8 +4,8 @@ import { Room, type Delivery } from './room';
 
 function roomWithPlayers(): Room {
   const room = new Room(0);
-  room.join('player-one-secret', true, 0);
-  room.join('player-two-secret', false, 1, 1);
+  if (room.join('player-one-secret', true, 0).seat !== 0) throw new Error('First player did not join');
+  if (room.join('player-two-secret', false, 1).seat !== 1) throw new Error('Second player did not join');
   return room;
 }
 
@@ -18,9 +18,14 @@ function serverMessages(deliveries: Delivery[], type: string): Delivery[] {
   return deliveries.filter((delivery) => delivery.message.type === type);
 }
 
-function message(room: Room, seat: Seat, value: ClientMessage, now: number): Delivery[] {
-  if (value.type === 'join') return room.join(value.id, value.create, now, seat);
+function message(room: Room, seat: Seat, value: Exclude<ClientMessage, { type: 'join' }>, now: number): Delivery[] {
   return room.message(seat, value, now);
+}
+
+function joinDeliveries(room: Room, id: string, create: boolean, now: number): Delivery[] {
+  const result = room.join(id, create, now);
+  if (result.seat === null) throw new Error(`Join failed: ${result.error}`);
+  return result.deliveries;
 }
 
 describe('protocol helpers', () => {
@@ -46,16 +51,17 @@ describe('protocol helpers', () => {
 describe('room join and ready rules', () => {
   it('admits two players and rejects a third as room_full', () => {
     const room = roomWithPlayers();
-    expect(room.join('player-three-secret', false, 2, 1)).toEqual([
-      { seat: 1, message: { type: 'error', code: 'room_full' } },
-    ]);
+    expect(room.join('player-three-secret', false, 2)).toEqual({ seat: null, error: 'room_full' });
   });
 
   it('rejects create on a used room as room_taken', () => {
     const room = roomWithPlayers();
-    expect(room.join('another-player', true, 2, 1)).toEqual([
-      { seat: 1, message: { type: 'error', code: 'room_taken' } },
-    ]);
+    expect(room.join('another-player', true, 2)).toEqual({ seat: null, error: 'room_taken' });
+  });
+
+  it('rejects a full room without assigning the rejected connection a seat', () => {
+    const room = roomWithPlayers();
+    expect(room.join('player-three-secret', false, 2)).toEqual({ seat: null, error: 'room_full' });
   });
 
   it('sends start only after both players are ready', () => {
@@ -71,7 +77,7 @@ describe('room round rules', () => {
   it('relays position, shot, and score only to the opponent', () => {
     const room = roomWithPlayers();
     readyBoth(room, 10);
-    const messages: ClientMessage[] = [
+    const messages: Exclude<ClientMessage, { type: 'join' }>[] = [
       { type: 'pos', x: 25, y: 40, t: 0.1 },
       { type: 'shot', t: 0.2, x: 30, y: 45 },
       { type: 'score', t: 0.3, pts: 120 },
@@ -112,6 +118,32 @@ describe('room round rules', () => {
     });
   });
 
+  it('makes a player who did not end lose at the round limit regardless of score', () => {
+    const room = roomWithPlayers();
+    readyBoth(room, 10);
+    room.message(0, { type: 'end', final: 100 }, 20);
+    room.message(1, { type: 'score', t: 44, pts: 900 }, 21);
+
+    const result = room.tick(79_011);
+    expect(serverMessages(result, 'end').map(({ message: value }) => value)).toEqual([
+      { type: 'end', finals: [100, 900], winner: 0, wins: [1, 0] },
+      { type: 'end', finals: [100, 900], winner: 0, wins: [1, 0] },
+    ]);
+  });
+
+  it('draws at the round limit when neither player sent end', () => {
+    const room = roomWithPlayers();
+    readyBoth(room, 10);
+    room.message(0, { type: 'score', t: 44, pts: 900 }, 20);
+    room.message(1, { type: 'score', t: 44, pts: 100 }, 21);
+
+    const result = room.tick(79_011);
+    expect(serverMessages(result, 'end').map(({ message: value }) => value)).toEqual([
+      { type: 'end', finals: [900, 100], winner: null, wins: [0, 0] },
+      { type: 'end', finals: [900, 100], winner: null, wins: [0, 0] },
+    ]);
+  });
+
   it('awards a forfeit 20 seconds after a disconnect during play', () => {
     const room = roomWithPlayers();
     readyBoth(room, 10);
@@ -125,6 +157,20 @@ describe('room round rules', () => {
     ]);
   });
 
+  it('does not forfeit a player who ended before disconnecting', () => {
+    const room = roomWithPlayers();
+    readyBoth(room, 10);
+    room.message(0, { type: 'end', final: 100 }, 20);
+    room.disconnect(0, 100);
+
+    expect(serverMessages(room.tick(20_100), 'end')).toHaveLength(0);
+    expect(room.phase).toBe('playing');
+    const result = room.message(1, { type: 'end', final: 90 }, 20_101);
+    expect(serverMessages(result, 'end').map(({ message: value }) => value)).toEqual([
+      { type: 'end', finals: [100, 90], winner: 0, wins: [1, 0] },
+    ]);
+  });
+
   it('reconnects the same id to its seat without losing series wins', () => {
     const room = roomWithPlayers();
     readyBoth(room, 10);
@@ -132,8 +178,9 @@ describe('room round rules', () => {
     room.message(1, { type: 'end', final: 50 }, 21);
     room.disconnect(0, 22);
 
-    const deliveries = room.join('player-one-secret', false, 23, 1);
-    const state = deliveries.find(({ seat }) => seat === 0)?.message;
+    const joined = room.join('player-one-secret', false, 23);
+    expect(joined.seat).toBe(0);
+    const state = joined.seat === null ? undefined : joined.deliveries.find(({ seat }) => seat === 0)?.message;
     expect(state).toMatchObject({ type: 'room', you: 0, wins: [1, 0] });
     expect(room.toJSON().seats[0]).toMatchObject({ connected: true, id: 'player-one-secret' });
   });
@@ -152,8 +199,8 @@ describe('room round rules', () => {
   it('never sends a player id to the opponent', () => {
     const room = new Room(0);
     const deliveries = [
-      ...room.join('p1-private-id', true, 0),
-      ...room.join('p2-private-id', false, 1, 1),
+      ...joinDeliveries(room, 'p1-private-id', true, 0),
+      ...joinDeliveries(room, 'p2-private-id', false, 1),
       ...readyBoth(room, 2),
       ...room.message(0, { type: 'pos', x: 1, y: 2, t: 3 }, 5),
     ];
