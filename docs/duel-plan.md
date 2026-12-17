@@ -2,15 +2,17 @@
 
 Two players on two devices play the same 45-second round at the same time. Each sees the other's crosshair live, and the house ghost still runs as a third racer. The server only passes messages on, keeps the room state and counts wins.
 
-Status: plan only. Nothing here is implemented yet. The Junie prompts are D1 to D6 in [junie-tasks.md](junie-tasks.md).
+The Junie prompts are D1 to D6 (D4 has three parts) in [junie-tasks.md](junie-tasks.md).
 
 ## Screens
 
-1. **Room:** QR code, 4-character room code, level choice, who is connected, READY.
-2. **Live game:** the normal game plus the opponent's crosshair, a red frame, a DUEL tag, and a race bar with three racers (you, opponent, ghost).
-3. **Round end:** both scores, the series score (for example 2 : 1), and three buttons: ANOTHER ROUND, CHANGE LEVEL, LEAVE DUEL.
+1. **Room:** QR code, 4-character room code, level choice, names, who is connected, START.
+2. **Live game:** the normal game plus the opponent's crosshair, a red frame, a DUEL tag, both scores at the top, and a race bar with three racers (you, opponent, ghost).
+3. **Round end:** both scores, the series score (for example 2 – 1), and three buttons: ANOTHER ROUND, CHANGE LEVEL, LEAVE DUEL.
 
 Screens 1 and 3 are HTML overlays, like the operator panel. Screen 2 is drawn on the canvas.
+
+The start screen has a DUEL button in place of BOOTH PRO. An active booth ghost takes the place of the PRO ghost in single player. A duel on PRO always uses the built-in ghost, so both players race the same one.
 
 ## Files
 
@@ -31,13 +33,13 @@ Screens 1 and 3 are HTML overlays, like the operator panel. Screen 2 is drawn on
 - **Start time needs no clock sync.** `start` carries both `at` and the server's `now`. The client waits `at - now` milliseconds from the moment the message arrives.
 - **`t` is game time** (`sim.t`, seconds), not wall-clock time. The opponent is drawn about 0.15 s in the past, so movement can be interpolated.
 - **Scores are trusted.** Each client reports its own score. That is fine for a booth or friends, not for a public ranking.
-- **No accounts and no personal data.** Players appear as P1 and P2. Nothing is stored after the room closes.
+- **No accounts.** A player can enter a 3-character name, like on the leaderboard. Without one they appear as P1 or P2. The relay deletes it with the room.
 
 ## Connection
 
 - URL: `wss://<relay>/room/<CODE>`. One Durable Object per room code.
 - Room code: 4 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no I, L, O, 0 or 1), about 920,000 codes.
-- Invite link: `https://<game>/?room=<CODE>`. The QR code holds this link.
+- Invite link: `https://<game>/?duel=<CODE>`. The QR code holds this link.
 - `id` is a random string kept in `sessionStorage`, so a page reload in the same tab can return to the room. The server never sends it to the other player, because whoever has it can take that seat.
 
 ## Messages
@@ -49,8 +51,9 @@ Every message is JSON with a `type`. Maximum size: 1 KB.
 | Type | Fields | When |
 | --- | --- | --- |
 | `join` | `id`, `create` | First message, and again after every reconnect. `create: true` fails if the room is already in use. |
-| `level` | `level` | P1 only, between rounds. Clears both READY marks. |
-| `ready` | `ready` | Player pressed READY or ANOTHER ROUND. |
+| `level` | `level` | P1 only, between rounds. Clears both ready marks. |
+| `name` | `name` | After every join and when the player changes it, between rounds. 1 to 3 characters from A-Z, 0-9 and _. |
+| `ready` | `ready` | Player pressed START or ANOTHER ROUND. |
 | `pos` | `x`, `y`, `t` | 10 times a second during a round. `x` and `y` are in % of the screen. |
 | `shot` | `t`, `x`, `y` | Every shot. |
 | `score` | `t`, `pts` | When the score changes, at most 4 times a second. |
@@ -61,7 +64,7 @@ Every message is JSON with a `type`. Maximum size: 1 KB.
 
 | Type | Fields | Meaning |
 | --- | --- | --- |
-| `room` | `you`, `phase`, `level`, `players`, `wins` | Full room state. Sent after a join and after every change. `players` holds `connected` and `ready` for each seat. |
+| `room` | `you`, `phase`, `level`, `players`, `wins` | Full room state. Sent after a join and after every change. `players` holds `connected`, `ready` and `name` for each seat. |
 | `start` | `seed`, `level`, `at`, `now`, `round` | Both players are ready. `at` is `now` + 4000 ms. |
 | `pos`, `shot`, `score` | same as above | Passed on from the opponent, unchanged. |
 | `end` | `finals`, `winner`, `wins` | Both finished, or one forfeited. `winner` is `0`, `1` or `null` for a draw. |

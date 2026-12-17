@@ -63,7 +63,7 @@ Do not change the 'cg2_' storage prefix, the storage keys, the seeds or the bot 
 
 # Duel mode
 
-Tasks 1 to 4 above are done. Read [duel-plan.md](duel-plan.md) for the full design. Run D1 to D6 in order, each in a new Junie session.
+Tasks 1 to 4 above are done. Read [duel-plan.md](duel-plan.md) for the full design. Run D1, D2, D3, D4a, D4b, D4c, D5 and D6 in order, each in a new Junie session.
 
 ## D1. Protocol and room rules
 
@@ -118,20 +118,62 @@ Then create src/net.ts and src/net.test.ts. Do not change any other existing fil
 The file must not touch the DOM or import `state`. No `any`, no @ts-ignore. Finish by running `npm run relay:check`, `npm test` and `npm run build`.
 ```
 
-## D4. Duel room screen
+## D4a. Player names
 
 ```text
-Read docs/duel-plan.md first, screen 1. qrcode-generator is already installed. Create src/duel.ts and make small changes in index.html and src/main.ts.
+Read docs/duel-plan.md first, the "Messages" section. Change src/protocol.ts, relay/src/room.ts, relay/src/index.ts and relay/src/room.test.ts. Do not change any other file.
 
-1. index.html: add an empty hidden <div id="duel"> styled like #panel, and a hidden button <button id="duelBtn">DUEL</button> in the bottom left corner.
-2. src/duel.ts exports initDuel(hooks), updateDuel(dt) and an object `duel` with the current session (active, seat, level, wins, opponent). hooks has startRound(level) and toStartScreen(). Show duelBtn only when state.mode is 'attract' and no overlay is open.
-3. The room screen shows the room code in large letters, a QR code of the invite link, the level buttons (only seat 0 can press them), both players with their status, READY, LEAVE, and a field to enter another room's code. Opening the game with ?room=CODE joins that room directly.
-4. While the overlay is open set state.panelOpen = true, so clicks and keys do not reach the game.
-5. On the start message: if seed differs from state.SEED, show an error. Otherwise hide the overlay, set state.panelOpen = false, wait until 3 seconds before the start time, and call hooks.startRound(level). The game's own 3-second countdown does the rest.
-6. Read the relay URL from import.meta.env.VITE_RELAY_URL, with ws://localhost:8787 as the default.
-7. src/main.ts: only import initDuel and updateDuel, call initDuel once next to the LOOP section, and call updateDuel(dt) inside update(). Pass start as hooks.startRound.
+1. src/protocol.ts: add the client message { type: 'name', name: string }. parseClientMessage accepts it only if name is 1 to 3 characters from A-Z, 0-9 and _. Add name: string | null to PlayerStatus.
+2. relay/src/room.ts: store the name in the seat, null at first. A player can set it in the lobby and result phases, otherwise not_allowed. Every room message holds both names. The name survives a reconnect and toJSON/fromJSON, and is gone when the seat is freed.
+3. relay/src/index.ts: a name change must also save the room, so add the name to stateSignature.
+4. Add tests for all of this, including names that must be rejected: empty, 4 characters, lower case, and "<b>".
 
-Insert text with textContent, not innerHTML. src/duel.ts must have full types, no `any`, no @ts-ignore. Single player must not change.
+No `any`, no @ts-ignore. Finish by running `npm run relay:check`, `npm test` and `npm run build`.
+```
+
+## D4b. Booth ghost in the PRO button
+
+```text
+Change src/ghosts.ts, src/state.ts and src/main.ts only. The BOOTH PRO button on the start screen goes away. When the operator has an active booth ghost, it takes the place of the PRO ghost.
+
+1. src/ghosts.ts: in ghostFor, 'pro' returns boothGhost() || state.DEV. Remove the 'booth' case.
+2. src/state.ts: remove 'booth' from GhostChoice.
+3. src/main.ts, drawPick: remove the BOOTH PRO option. The PRO button shows 'vs ' + name + ' ' + final of the booth ghost when there is one, otherwise the text it shows today.
+4. src/main.ts, keydown: remove key 5 and 'booth'.
+5. src/main.ts, operator panel: change the heading "Booth PRO ghost (extra option on the start screen)" to "Booth PRO ghost (replaces PRO on the start screen)".
+6. src/main.ts: after the operator picks or deletes a booth ghost, or a new one is recorded, the start screen must show the right PRO ghost. If state.choice is 'pro', set state.ghost = ghostFor('pro') and call startReplay().
+
+Do not change saved data or its keys. With no booth ghost, the game must look and play exactly as before. No `any`, no @ts-ignore.
+src/main.ts has @ts-nocheck, so the build does not report missing imports. Search main.ts for every name you added, moved or whose import you changed, and make sure each one is imported. Finish by running `npm test` and `npm run build`.
+```
+
+## D4c. Duel room screen
+
+```text
+Read docs/duel-plan.md first, screen 1. qrcode-generator is already installed. Create src/duel.ts and make small changes in index.html, src/state.ts and src/main.ts.
+
+Style: the game's dark look, portrait phone first and readable on a desktop. Headings in "Chakra Petch", numbers and labels in "JetBrains Mono". Both fonts are already loaded. Use the colors from C in src/config.ts.
+
+1. index.html: add an empty hidden <div id="duel">, a full-screen overlay above the canvas with its own scrolling, and its CSS.
+2. src/main.ts, drawPick: add a fifth button after IMPOSSIBLE: DUEL, subtitle "2 players · 2 screens", color C.red. Pressing it, or key 5, calls openDuel(). In src/state.ts, allow 'duel' in the type of pickBtns only, not in GhostChoice.
+3. src/duel.ts exports initDuel(hooks), openDuel(), updateDuel(dt) and an object `duel` with the current session (active, seat, level, names, wins, opponent). hooks has startRound(level) and toStartScreen().
+4. Room screen, from top to bottom:
+   - Title DUEL ROOM, subtitle "scan to join · one scan, stay paired".
+   - A large QR code in a white frame. It holds location.origin + location.pathname + "?duel=" + code.
+   - Label ROOM CODE, then the 4 characters in C.gold, very large, JetBrains Mono, wide letter spacing.
+   - "LEVEL < HARD >" with two arrow buttons that go through NORMAL, HARD, PRO and IMPOSSIBLE. Only seat 0 sees the arrows.
+   - A 3-character field for your own name, saved with store under the key 'duelName'. Send it with the name message after every join and after every change.
+   - A status line in C.ally: "● YUV joined", and "○ waiting…" for the empty seat. A player without a name is shown as P1 or P2.
+   - START. Until both players are connected it is disabled and reads "START (needs 2)". Pressing it sends ready. Then it reads "WAITING FOR" and the other player's name. The round starts when both pressed it.
+   - A field to join another room by its code, and LEAVE.
+   - A short line when the connection is reconnecting, and clear text for room_full.
+5. openDuel() creates a room with a new code. If the answer is room_taken, try another code. Opening the game with ?duel=CODE joins that room directly.
+6. While the overlay is open set state.panelOpen = true, so clicks and keys do not reach the game.
+7. On the start message: if seed differs from state.SEED, show an error. Otherwise set state.recordAsPro = false, hide the overlay, set state.panelOpen = false, wait until 3 seconds before the start time, and call hooks.startRound(level). The game's own 3-second countdown does the rest.
+8. Read the relay URL from import.meta.env.VITE_RELAY_URL, with ws://localhost:8787 as the default.
+9. src/main.ts: call initDuel once next to the LOOP section and updateDuel(dt) inside update(). Give start() an optional second parameter, a ghost that is used instead of ghostFor(c). hooks.startRound is level => start(level, level === 'pro' ? state.DEV : undefined), so both players race the same ghost even if one device has a booth ghost.
+
+Insert text with textContent, not innerHTML. The QR code may be an SVG or canvas built by the library. src/duel.ts must have full types, no `any`, no @ts-ignore. Apart from the new button, single player must not change.
 src/main.ts has @ts-nocheck, so the build does not report missing imports. Search main.ts for every name you added, moved or whose import you changed, and make sure each one is imported. Finish by running `npm test` and `npm run build`.
 ```
 
@@ -140,26 +182,39 @@ src/main.ts has @ts-nocheck, so the build does not report missing imports. Searc
 ```text
 Read docs/duel-plan.md first, screen 2. Create src/duelView.ts and make small changes in src/duel.ts and src/main.ts.
 
-1. src/duel.ts: during a round send pos and score from updateDuel, and export duelShot(t, x, y) to send a shot. Store the opponent's positions, shots and score.
-2. src/duelView.ts exports drawOpponent(cx, t), drawDuelFrame(cx) and drawOpponentRace(cx, x0, x1, y, top). All of them do nothing when duel.active is false.
-   - drawOpponent: the opponent's crosshair in red with the label P1 or P2, drawn 0.15 seconds in the past with interpolation, and a short ring for each shot. If no position arrived for 1 second, draw it faded.
-   - drawDuelFrame: a thin red frame around the screen and a DUEL tag in the top left corner. It must not cover the race bar or the score.
-   - drawOpponentRace: a red marker on the race bar with the label P1 or P2, placed so it does not cover the YOU and ghost labels.
-3. src/main.ts, in draw(): call drawOpponent after drawGhost in play mode, and drawDuelFrame after drawHud. In drawRace(): include the opponent's score in `top` only during a duel, and call drawOpponentRace. In down(): call duelShot after a shot in play mode.
+Style: the game's dark look, portrait phone first and readable on a desktop. Headings in "Chakra Petch", numbers and labels in "JetBrains Mono". Both fonts are already loaded. Use the colors from C in src/config.ts.
 
-Use the color C.red from src/config.ts. Full types in both duel files, no `any`, no @ts-ignore. When no duel is active, the game must make exactly the same canvas calls as before.
+Colors during a duel: you are C.sky, the opponent is C.red, the ghost is C.cloud.
+
+1. src/duel.ts: during a round send pos and score from updateDuel, and export duelShot(t, x, y) to send a shot. Store the opponent's positions, shots and score.
+2. src/duelView.ts exports three functions. Pass them everything they need as arguments, and do not import from main.ts.
+   - drawDuelFrame: a thin C.red frame around the whole screen and a small DUEL tag at the top center. Drawn in the count and play modes.
+   - drawDuelPlayers: the opponent's crosshair as a red ring with their name, drawn 0.15 seconds in the past with interpolation, and a short ring for each of their shots. If no position arrived for 1 second, draw it faded. The ghost's crosshair is a pale ring labeled GHOST.
+   - drawDuelHud: top left "YOU" and your score in C.ink, top right the opponent's name and score in C.red, between them the time left in C.gold. Below that a race bar with three dots (you, opponent, ghost) and a small legend: "● you ● NAME ● ghost ACE". Bottom left, small: the multiplier and the streak. Nothing may overlap at 390x844 or at 1280x720.
+3. src/main.ts, in draw(): when duel.active, in play mode call drawDuelPlayers instead of drawGhost, and drawDuelHud instead of drawRace and drawHud. Draw drawDuelFrame last. Do not draw the "a Yuyu Studio game" text during a duel round, because the opponent's score is there. The CLOUD 9 and JET STREAM banners stay as they are.
+4. src/main.ts, in down(): call duelShot after a shot in play mode.
+
+Full types in both duel files, no `any`, no @ts-ignore. When no duel is active, the game must make exactly the same canvas calls as before.
 src/main.ts has @ts-nocheck, so the build does not report missing imports. Search main.ts for every name you added, moved or whose import you changed, and make sure each one is imported. Finish by running `npm test` and `npm run build`.
 ```
 
 ## D6. Round end
 
 ```text
-Read docs/duel-plan.md first, screen 3 and "Room phases". Change src/duel.ts and make small changes in src/main.ts.
+Read docs/duel-plan.md first, screen 3 and "Room phases". Change src/duel.ts and index.html, and make small changes in src/main.ts.
 
-1. When a duel round ends on this device (state.mode becomes 'end'), send the end message once with the final score and open the #duel overlay with state.panelOpen = true. Until the server's end message arrives, show "Waiting for the opponent".
-2. When it arrives, show YOU WIN, YOU LOSE or DRAW, both scores, the ghost's score, and the series score in large digits, for example 2 : 1. Your own wins are always on the left.
-3. Three buttons: ANOTHER ROUND sends ready and shows who is still missing. CHANGE LEVEL returns to the room screen without leaving the room, and only seat 0 can choose. LEAVE DUEL sends leave, closes the connection and calls hooks.toStartScreen().
-4. If the opponent leaves or forfeits, say so and offer only LEAVE DUEL.
+Style: the game's dark look, portrait phone first and readable on a desktop. Headings in "Chakra Petch", numbers and labels in "JetBrains Mono". Both fonts are already loaded. Use the colors from C in src/config.ts.
+
+1. When a duel round ends on this device (state.mode becomes 'end'), send the end message once with the final score and open the #duel overlay with state.panelOpen = true. Until the server's end message arrives, show "Waiting for" and the opponent's name.
+2. When it arrives, show from top to bottom, inside a thin C.red frame with the DUEL tag:
+   - YOU WIN, YOU LOSE or DRAW, very large, in C.gold.
+   - Both scores with a thousands separator, yours first: "41,230 vs 37,880". The opponent's is in C.red. A missing score is shown as a dash.
+   - A line in C.ally about the ghost: "both beat ghost ACE 30,029", "only YUV beat ghost ACE 30,029", or "nobody beat ghost ACE 30,029". A score equal to the ghost's counts as beating it.
+   - Label SERIES and a large "2 – 1". Your own wins are always on the left, the opponent's number is in C.red.
+   - Three buttons: ANOTHER ROUND (C.gold), CHANGE LEVEL (C.sky), LEAVE DUEL (C.red).
+   - A status line: "YUV is ready" when the opponent already pressed ANOTHER ROUND.
+3. ANOTHER ROUND sends ready. CHANGE LEVEL returns to the room screen without leaving the room, and only seat 0 sees it. LEAVE DUEL sends leave, closes the connection and calls hooks.toStartScreen().
+4. If the opponent leaves or forfeits, say so. After they left, offer only LEAVE DUEL.
 5. src/main.ts: during a duel do not open the name entry after a round, and keep state.idleT at 0 in the 'end' mode so the game does not return to the start screen by itself.
 
 Full types in src/duel.ts, no `any`, no @ts-ignore. Single player must not change: name entry, leaderboard and the 25-second return still work.
