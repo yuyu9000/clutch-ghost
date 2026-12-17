@@ -1,6 +1,6 @@
 // Shared mutable game state. Modules cannot reassign an imported variable,
 // so everything that changes and is used in more than one place lives on this object.
-import type { Sim } from './main';
+import type { Sim } from './sim';
 
 export type TargetKind = 'foe' | 'ally' | 'gold' | 'decoy';
 export type GhostChoice = 'normal' | 'hard' | 'pro' | 'impossible' | 'booth';
