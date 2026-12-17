@@ -99,7 +99,14 @@ Do not change any file in src/. No `any`, no @ts-ignore. Finish by running `npm 
 ## D3. Network client
 
 ```text
-Read docs/duel-plan.md first, mainly "Messages" and "Reconnect". Create src/net.ts and src/net.test.ts. Do not change any existing file.
+Read docs/duel-plan.md first, mainly "Messages" and "Reconnect".
+
+First fix three problems in relay/src/index.ts:
+a. After a player sends `leave`, their connection still belongs to the seat. When it closes later, it disconnects the new player who took that seat. After handling `leave`, detach the connection (seat null, replaced true) and close it with code 1000.
+b. After a room expires, the object stays in memory with the expired room, so the same room code answers room_full. In alarm(), after the storage is deleted, set this.room to a new Room.
+c. setAlarm is called on every message, and each call is a storage write. Keep the currently scheduled alarm time in a field, and call setAlarm only when no alarm is scheduled or the new deadline is earlier. If the alarm fires before the deadline, tick() does nothing and the alarm is scheduled again. Set the field to null when the alarm fires or is deleted. Do not call deleteAlarm when no alarm is scheduled.
+
+Then create src/net.ts and src/net.test.ts. Do not change any other existing file.
 
 1. src/net.ts exports a class DuelClient. The constructor takes the relay URL, the room code, the player id, and optionally a WebSocket factory so tests can use a fake one. Methods: connect(create), send(message), on(type, handler), close(). Use the types from src/protocol.ts.
 2. Reconnect after 0.5, 1, 2, 4 and then every 5 seconds, and send join again with the same id and create: false. Do not reconnect after close(), or after the errors room_full and room_taken. Ignore the error not_allowed: it can arrive when a pos or score message reaches the server just after a round ended.
@@ -108,7 +115,7 @@ Read docs/duel-plan.md first, mainly "Messages" and "Reconnect". Create src/net.
 5. Report the connection status (connecting, open, reconnecting, closed) with on('status', handler).
 6. src/net.test.ts: test points 2 to 5 with a fake WebSocket and Vitest fake timers.
 
-The file must not touch the DOM or import `state`. No `any`, no @ts-ignore. Finish by running `npm test` and `npm run build`.
+The file must not touch the DOM or import `state`. No `any`, no @ts-ignore. Finish by running `npm run relay:check`, `npm test` and `npm run build`.
 ```
 
 ## D4. Duel room screen
