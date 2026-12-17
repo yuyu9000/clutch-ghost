@@ -75,11 +75,13 @@ function send(socket: WebSocket, message: ServerMessage): void {
 
 export class DuelRoom {
   private room!: Room;
+  private alarmAt: number | null = null;
 
   constructor(private readonly ctx: DurableObjectState, _env: Env) {
     this.ctx.blockConcurrencyWhile(async () => {
       const snapshot = await this.ctx.storage.get<RoomSnapshot>(ROOM_STORAGE_KEY);
       this.room = snapshot ? Room.fromJSON(snapshot) : new Room(Date.now());
+      this.alarmAt = await this.ctx.storage.getAlarm();
       await this.updateAlarm();
     });
   }
@@ -154,8 +156,14 @@ export class DuelRoom {
 
     const before = this.room.toJSON();
     const deliveries = this.room.message(attachment.seat, message, now);
+    if (message.type === 'leave') {
+      attachment.seat = null;
+      attachment.replaced = true;
+      socket.serializeAttachment(attachment);
+    }
     await this.syncRoom(before);
     this.sendDeliveries(deliveries);
+    if (message.type === 'leave') socket.close(1000, 'Left room');
   }
 
   async webSocketClose(socket: WebSocket, _code: number, _reason: string, _wasClean: boolean): Promise<void> {
@@ -167,6 +175,7 @@ export class DuelRoom {
   }
 
   async alarm(): Promise<void> {
+    this.alarmAt = null;
     const before = this.room.toJSON();
     const deliveries = this.room.tick(Date.now());
     this.sendDeliveries(deliveries);
@@ -181,7 +190,7 @@ export class DuelRoom {
         socket.close(1000, 'Room expired');
       }
       await this.ctx.storage.deleteAll();
-      await this.ctx.storage.deleteAlarm();
+      this.room = new Room(Date.now());
       return;
     }
 
@@ -257,9 +266,13 @@ export class DuelRoom {
   private async updateAlarm(): Promise<void> {
     const deadline = this.room.nextDeadline();
     if (deadline === null) {
-      await this.ctx.storage.deleteAlarm();
-    } else {
+      if (this.alarmAt !== null) {
+        await this.ctx.storage.deleteAlarm();
+        this.alarmAt = null;
+      }
+    } else if (this.alarmAt === null || deadline < this.alarmAt) {
       await this.ctx.storage.setAlarm(deadline);
+      this.alarmAt = deadline;
     }
   }
 }
