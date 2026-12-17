@@ -72,8 +72,8 @@ Every message is JSON with a `type`. Maximum size: 1 KB.
 
 `lobby` → both ready → `playing` → both sent `end` → `result` → both ready → `playing` again
 
-- A round without two `end` messages closes 75 seconds after `at`. A missing score counts as a forfeit.
-- If a player disconnects during a round, the seat is kept for 20 seconds. After that the opponent wins the round.
+- A round without two `end` messages closes 75 seconds after `at`. A player who did not send `end` loses, whatever their last score was. If neither did, it is a draw.
+- If a player disconnects during a round, the seat is kept for 20 seconds. After that the opponent wins the round, unless the disconnected player had already sent `end`.
 - If a player disconnects between rounds, the seat is kept for 2 minutes.
 - `leave` during a round is an immediate forfeit. It also resets the series.
 - An empty room is deleted after 2 minutes. Any room is deleted after 30 minutes without messages.
@@ -95,12 +95,10 @@ After a page reload during a round, the player returns to the room but cannot re
 - Limit each connection to 40 messages a second and close it above that.
 - One round is roughly 1,200 messages from both players together. Check the current Cloudflare free-plan limits before deploying.
 
-## Needed before the tasks can run
+## Needed before going online
 
 | Needed | For |
 | --- | --- |
-| Approval to add `wrangler` (dev dependency) | D2 |
-| Approval to add `qrcode-generator` (MIT, no dependencies) | D4 |
 | Cloudflare login in the Yuyu Studio account | Deploying the relay |
 | Netlify login in the yuyu account | Deploying the game |
 

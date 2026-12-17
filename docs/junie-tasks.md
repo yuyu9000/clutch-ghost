@@ -79,13 +79,17 @@ No `any`, no @ts-ignore. Finish by running `npm test` and `npm run build`.
 
 ## D2. Cloudflare relay
 
-Needs approval for `wrangler` first.
-
 ```text
 Read docs/duel-plan.md first, mainly "Connection" and "Relay notes". wrangler is already installed. Do not log in and do not deploy.
 
+First fix three rules in relay/src/room.ts, with a new test for each in relay/src/room.test.ts:
+a. When the 75-second round limit passes, a player who did not send `end` loses, even if their last score is higher. If neither player sent `end`, the round is a draw with winner null.
+b. A player who already sent `end` and then disconnects does not forfeit. The round waits for the opponent's `end` or for the round limit.
+c. join() must not address an error to a seat, because the rejected connection has no seat. Return { seat, deliveries } where seat is the joined seat, or { seat: null, error } when the join is rejected. Remove the replySeat parameter and update the existing tests.
+
+Then build the relay:
 1. relay/src/index.ts: a Worker that accepts WebSocket requests at /room/<CODE> and passes them to a Durable Object class named DuelRoom, one per room code. Return 400 for a bad code, 403 for an origin that is not in ALLOWED_ORIGINS, and 426 if the request is not a WebSocket.
-2. DuelRoom is a thin wrapper around the Room class in relay/src/room.ts. Use the WebSocket Hibernation API, save the room to storage only when its phase, seats, level or wins change, and use alarms with room.nextDeadline() for the time limits. Limit each connection to 40 messages a second.
+2. DuelRoom is a thin wrapper around the Room class in relay/src/room.ts. Use the WebSocket Hibernation API, save the room to storage only when its phase, seats, level or wins change, and use alarms with room.nextDeadline() for the time limits. Limit each connection to 40 messages a second. Send a join error only to the connection that tried to join. When the same id joins again, close the older connection, and do not call room.disconnect() for a connection that was replaced.
 3. relay/wrangler.jsonc: name clutch-ghost-relay, a SQLite-backed Durable Object migration, and ALLOWED_ORIGINS set to http://localhost:5173. Do not write an account id in the file.
 4. relay/tsconfig.json: strict, for the relay folder only. In package.json add the scripts "relay:dev" and "relay:check" (type check only).
 
@@ -98,7 +102,7 @@ Do not change any file in src/. No `any`, no @ts-ignore. Finish by running `npm 
 Read docs/duel-plan.md first, mainly "Messages" and "Reconnect". Create src/net.ts and src/net.test.ts. Do not change any existing file.
 
 1. src/net.ts exports a class DuelClient. The constructor takes the relay URL, the room code, the player id, and optionally a WebSocket factory so tests can use a fake one. Methods: connect(create), send(message), on(type, handler), close(). Use the types from src/protocol.ts.
-2. Reconnect after 0.5, 1, 2, 4 and then every 5 seconds, and send join again with the same id and create: false. Do not reconnect after close(), or after the errors room_full and room_taken.
+2. Reconnect after 0.5, 1, 2, 4 and then every 5 seconds, and send join again with the same id and create: false. Do not reconnect after close(), or after the errors room_full and room_taken. Ignore the error not_allowed: it can arrive when a pos or score message reaches the server just after a round ended.
 3. While disconnected, drop pos, shot and score messages. Keep only the latest score and the end message, and send them after the server answers the join with a room message.
 4. Limit pos to 10 messages a second and score to 4 a second. Always send the last score.
 5. Report the connection status (connecting, open, reconnecting, closed) with on('status', handler).
@@ -108,8 +112,6 @@ The file must not touch the DOM or import `state`. No `any`, no @ts-ignore. Fini
 ```
 
 ## D4. Duel room screen
-
-Needs approval for `qrcode-generator` first.
 
 ```text
 Read docs/duel-plan.md first, screen 1. qrcode-generator is already installed. Create src/duel.ts and make small changes in index.html and src/main.ts.
