@@ -1,0 +1,10 @@
+{
+  // Test build of the game as static files on Cloudflare (Yuyu Studio account only).
+  // Build with VITE_RELAY_URL=wss://clutch-ghost-relay.yuyu-studio.workers.dev, then:
+  // npx wrangler deploy --config web.wrangler.jsonc
+  "name": "clutch-ghost-test",
+  "account_id": "a98f6698916a7586addd1aa343439cef",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "assets": { "directory": "./dist" }
+}

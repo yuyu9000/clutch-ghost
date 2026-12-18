@@ -1,6 +1,8 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "clutch-ghost-relay",
+  "account_id": "a98f6698916a7586addd1aa343439cef",
+  "workers_dev": true,
   "main": "src/index.ts",
   "compatibility_date": "2026-12-17",
   "durable_objects": {
@@ -18,6 +20,6 @@
     }
   ],
   "vars": {
-    "ALLOWED_ORIGINS": "http://localhost:5173"
+    "ALLOWED_ORIGINS": "https://clutch-ghost-test.yuyu-studio.workers.dev,http://localhost:5173"
   }
 }
