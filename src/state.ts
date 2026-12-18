@@ -3,7 +3,7 @@
 import type { Sim } from './sim';
 
 export type TargetKind = 'foe' | 'ally' | 'gold' | 'decoy';
-export type GhostChoice = 'normal' | 'hard' | 'pro' | 'impossible' | 'booth';
+export type GhostChoice = 'normal' | 'hard' | 'pro' | 'impossible';
 export type Mode = 'attract' | 'count' | 'play' | 'end' | 'name' | 'board';
 
 /** One scheduled target. Positions are in % of the screen, times in seconds. */
@@ -121,7 +121,7 @@ export interface State {
   skyRaw: number;
   jetRaw: number;
   // start screen buttons
-  pickBtns: (Rect & { c: GhostChoice })[];
+  pickBtns: (Rect & { c: GhostChoice | 'duel' })[];
   /** Booth operator button, drawn under the ghost choice. */
   opBtn: Rect | null;
   panelOpen: boolean;

@@ -48,8 +48,8 @@ function makeRoom(): ServerMessage {
     phase: 'playing',
     level: 'normal',
     players: [
-      { connected: true, ready: true },
-      { connected: true, ready: true },
+      { connected: true, ready: true, name: null },
+      { connected: true, ready: true, name: null },
     ],
     wins: [0, 0],
   };

@@ -17,6 +17,11 @@ export interface LevelMessage {
   level: Level;
 }
 
+export interface NameMessage {
+  type: 'name';
+  name: string;
+}
+
 export interface ReadyMessage {
   type: 'ready';
   ready: boolean;
@@ -54,6 +59,7 @@ export interface LeaveMessage {
 export type ClientMessage =
   | JoinMessage
   | LevelMessage
+  | NameMessage
   | ReadyMessage
   | PositionMessage
   | ShotMessage
@@ -64,6 +70,7 @@ export type ClientMessage =
 export interface PlayerStatus {
   connected: boolean;
   ready: boolean;
+  name: string | null;
 }
 
 export interface RoomMessage {
@@ -154,6 +161,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
         : null;
     case 'level':
       return isLevel(value.level) ? { type: 'level', level: value.level } : null;
+    case 'name':
+      return typeof value.name === 'string' && /^[A-Z0-9_]{1,3}$/.test(value.name)
+        ? { type: 'name', name: value.name }
+        : null;
     case 'ready':
       return typeof value.ready === 'boolean' ? { type: 'ready', ready: value.ready } : null;
     case 'pos':

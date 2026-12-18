@@ -53,6 +53,7 @@ function stateSignature(snapshot: RoomSnapshot): string {
     wins: snapshot.wins,
     seats: snapshot.seats.map((player) => player && ({
       id: player.id,
+      name: player.name,
       connected: player.connected,
       ready: player.ready,
       disconnectedAt: player.disconnectedAt,

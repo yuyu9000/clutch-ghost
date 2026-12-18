@@ -46,6 +46,13 @@ describe('protocol helpers', () => {
     expect(parseClientMessage('{"type":"pos","x":1,"y":2,"t":1e400}')).toBeNull();
     expect(parseClientMessage('{"type":"leave"}')).toEqual({ type: 'leave' });
   });
+
+  it('accepts valid names and rejects invalid name formats', () => {
+    expect(parseClientMessage('{"type":"name","name":"Y2_"}')).toEqual({ type: 'name', name: 'Y2_' });
+    for (const name of ['', 'ABCD', 'lower', '<b>']) {
+      expect(parseClientMessage(JSON.stringify({ type: 'name', name }))).toBeNull();
+    }
+  });
 });
 
 describe('room join and ready rules', () => {
@@ -74,6 +81,51 @@ describe('room join and ready rules', () => {
 });
 
 describe('room round rules', () => {
+  it('allows names between rounds, rejects changes during play, and preserves them on reconnect and restore', () => {
+    const room = roomWithPlayers();
+    expect(room.message(0, { type: 'name', name: 'YUV' }, 2).map(({ message: value }) => value)).toEqual([
+      {
+        type: 'room', you: 0, phase: 'lobby', level: 'normal',
+        players: [{ connected: true, ready: false, name: 'YUV' }, { connected: true, ready: false, name: null }],
+        wins: [0, 0],
+      },
+      {
+        type: 'room', you: 1, phase: 'lobby', level: 'normal',
+        players: [{ connected: true, ready: false, name: 'YUV' }, { connected: true, ready: false, name: null }],
+        wins: [0, 0],
+      },
+    ]);
+
+    readyBoth(room, 10);
+    expect(room.message(0, { type: 'name', name: 'NEW' }, 20)).toEqual([
+      { seat: 0, message: { type: 'error', code: 'not_allowed' } },
+    ]);
+    room.message(0, { type: 'end', final: 100 }, 30);
+    room.message(1, { type: 'end', final: 90 }, 31);
+    room.message(0, { type: 'name', name: 'ACE' }, 32);
+    expect(room.toJSON().seats[0]?.name).toBe('ACE');
+
+    room.disconnect(0, 33);
+    const joined = room.join('player-one-secret', false, 34);
+    expect(joined.seat).toBe(0);
+    expect(joined.seat === null ? null : joined.deliveries.find(({ seat }) => seat === 0)?.message)
+      .toMatchObject({ type: 'room', players: [{ name: 'ACE' }, { name: null }] });
+
+    const restored = Room.fromJSON(JSON.parse(JSON.stringify(room.toJSON())) as ReturnType<Room['toJSON']>);
+    expect(restored.toJSON()).toEqual(room.toJSON());
+  });
+
+  it('clears a name when its disconnected seat is freed', () => {
+    const room = roomWithPlayers();
+    room.message(0, { type: 'name', name: 'YUV' }, 2);
+    room.disconnect(0, 10);
+
+    const deliveries = room.tick(120_010);
+    expect(room.toJSON().seats[0]).toBeNull();
+    expect(serverMessages(deliveries, 'room').map(({ message: value }) => value))
+      .toEqual([expect.objectContaining({ players: [{ connected: false, ready: false, name: null }, { connected: true, ready: false, name: null }] })]);
+  });
+
   it('relays position, shot, and score only to the opponent', () => {
     const room = roomWithPlayers();
     readyBoth(room, 10);

@@ -29,11 +29,63 @@
   #panel button.go{background:#ffd166;color:#08121c;text-align:center;margin-top:16px}
   #panel button:focus-visible{outline:3px solid #7cc7ff}
   #panel textarea{width:100%;height:120px;margin-top:8px;font:12px monospace;background:#08121c;color:#eaf5ff;border:1px solid #2b4560;border-radius:6px}
+  #duel[hidden]{display:none}
+  #duel [hidden]{display:none!important}
+  #duel{position:fixed;z-index:10;inset:0;overflow:auto;background:#08121c;color:#eaf5ff;font:16px/1.4 "JetBrains Mono",monospace;touch-action:pan-y;user-select:text;-webkit-user-select:text}
+  #duel .duel-shell{box-sizing:border-box;width:min(100%,720px);min-height:100%;margin:auto;padding:24px 18px 36px;display:flex;flex-direction:column;align-items:center;gap:12px}
+  #duel .duel-title{font:700 clamp(32px,8vw,48px)/1.05 "Chakra Petch",sans-serif;letter-spacing:.06em;margin:4px 0 0;text-align:center}
+  #duel .duel-subtitle{color:#7cc7ff;text-align:center;margin:0 0 4px;font-size:clamp(12px,3vw,16px)}
+  #duel .duel-qr-frame{box-sizing:border-box;width:min(72vw,280px);aspect-ratio:1;background:#fff;border:8px solid #fff;border-radius:10px;box-shadow:0 0 0 2px #2b4560}
+  #duel .duel-qr{display:block;width:100%;height:100%;image-rendering:pixelated}
+  #duel .duel-label{color:#6f88a0;font-size:12px;letter-spacing:.16em;text-align:center}
+  #duel .duel-code{color:#ffd166;font-size:clamp(38px,11vw,64px);font-weight:700;letter-spacing:.28em;line-height:1.05;padding-left:.28em;text-align:center}
+  #duel .duel-section{width:min(100%,440px);display:flex;flex-direction:column;align-items:center;gap:8px}
+  #duel .duel-level-row{display:flex;align-items:center;justify-content:center;gap:16px}
+  #duel .duel-level-name{min-width:170px;text-align:center;font-size:18px;font-weight:700;letter-spacing:.1em}
+  #duel .duel-arrow,#duel .duel-button{box-sizing:border-box;min-height:44px;border:1px solid #2b4560;border-radius:8px;background:#132a40;color:#eaf5ff;font:600 16px "JetBrains Mono",monospace;cursor:pointer}
+  #duel .duel-arrow{width:48px;color:#7cc7ff;font-size:28px;line-height:1}
+  #duel .duel-button{padding:9px 14px}
+  #duel .duel-button:disabled{opacity:.55;cursor:not-allowed}
+  #duel .duel-input{box-sizing:border-box;min-height:44px;border:1px solid #2b4560;border-radius:8px;background:#0d1b2a;color:#eaf5ff;font:600 18px "JetBrains Mono",monospace;text-align:center;text-transform:uppercase;letter-spacing:.16em;padding:8px 12px;outline:none}
+  #duel .duel-input:focus{border-color:#7cc7ff;box-shadow:0 0 0 2px #7cc7ff44}
+  #duel .duel-players{width:min(100%,440px);display:grid;gap:4px;color:#5be3a6;text-align:center}
+  #duel .duel-player-status{min-height:24px}
+  #duel .duel-start{width:min(100%,440px);min-height:52px;background:#ffd166;color:#08121c;border-color:#ffd166;font-weight:700}
+  #duel .duel-connection{min-height:20px;color:#6f88a0;font-size:13px;text-align:center}
+  #duel .duel-message{color:#ff7a45;text-align:center;font-weight:700}
+  #duel .duel-join-section{margin-top:4px}
+  #duel .duel-join-row{width:100%;display:flex;gap:8px}
+  #duel .duel-code-input{min-width:0;flex:1}
+  #duel .duel-join{color:#7cc7ff}
+  #duel .duel-leave{width:min(100%,440px);color:#ff4d6d;border-color:#ff4d6d;background:transparent}
+  #duel button:focus-visible{outline:3px solid #7cc7ff;outline-offset:2px}
+  #duel .duel-result-screen{box-sizing:border-box;min-height:100%;padding:24px 18px;display:flex;align-items:center;justify-content:center}
+  #duel .duel-result-frame{position:relative;box-sizing:border-box;width:min(100%,720px);border:1px solid #ff4d6d;padding:44px 18px 22px;text-align:center}
+  #duel .duel-result-tag{position:absolute;top:0;left:50%;transform:translate(-50%,-1px);padding:5px 22px;background:#08121c;border:1px solid #ff4d6d;color:#ff4d6d;font-weight:700;letter-spacing:.14em}
+  #duel .duel-result-heading{color:#ffd166;font:700 clamp(34px,9vw,64px)/1.05 "Chakra Petch",sans-serif;letter-spacing:.04em}
+  #duel .duel-result-waiting{margin-top:12px;color:#6f88a0;font-size:clamp(16px,4vw,24px)}
+  #duel .duel-result-details{display:flex;flex-direction:column;align-items:center;gap:12px;margin:12px 0 18px}
+  #duel .duel-result-scores{display:flex;align-items:center;justify-content:center;gap:clamp(6px,2vw,18px);font:700 clamp(22px,6.5vw,46px)/1.15 "JetBrains Mono",monospace;white-space:nowrap}
+  #duel .duel-result-your-score{color:#eaf5ff}
+  #duel .duel-result-opponent-score{color:#ff4d6d}
+  #duel .duel-result-vs{color:#6f88a0;font-size:.55em}
+  #duel .duel-result-ghost{color:#5be3a6;font-size:clamp(13px,3.8vw,18px)}
+  #duel .duel-result-series{display:flex;align-items:center;gap:14px;font:700 clamp(36px,10vw,62px)/1 "JetBrains Mono",monospace}
+  #duel .duel-result-your-wins{color:#ffd166}
+  #duel .duel-result-opponent-wins{color:#ff4d6d}
+  #duel .duel-result-series-dash{color:#6f88a0;font-size:.65em}
+  #duel .duel-result-status{min-height:20px;color:#5be3a6;font-size:14px}
+  #duel .duel-result-buttons{display:grid;grid-template-columns:1fr;gap:8px;width:min(100%,440px);margin:0 auto}
+  #duel .duel-another-round{background:#ffd166;color:#08121c;border-color:#ffd166;font-weight:700}
+  #duel .duel-change-level{color:#7cc7ff;border-color:#7cc7ff}
+  #duel .duel-result-leave{color:#ff4d6d;border-color:#ff4d6d;background:transparent}
+  @media(min-width:700px){#duel .duel-shell{justify-content:center;padding-top:30px}#duel .duel-qr-frame{width:240px}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="panel" hidden></div>
+<div id="duel" hidden></div>
 <input id="name" maxlength="3" autocomplete="off" spellcheck="false" aria-label="Your three letters">
 <script type="module" src="/src/main.ts"></script>
 </body>

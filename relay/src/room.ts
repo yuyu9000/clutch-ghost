@@ -26,6 +26,7 @@ type DeadlineEntry =
 
 interface SeatState {
   id: string;
+  name: string | null;
   connected: boolean;
   ready: boolean;
   disconnectedAt: number | null;
@@ -105,6 +106,7 @@ export class Room {
     } else {
       this.seats[joinedSeat] = {
         id,
+        name: null,
         connected: true,
         ready: false,
         disconnectedAt: null,
@@ -128,6 +130,12 @@ export class Room {
         }
         this.level = message.level;
         this.clearReady();
+        return this.roomMessages();
+      case 'name':
+        if ((this.phase !== 'lobby' && this.phase !== 'result') || !/^[A-Z0-9_]{1,3}$/.test(message.name)) {
+          return this.error(seat, 'not_allowed');
+        }
+        player.name = message.name;
         return this.roomMessages();
       case 'ready':
         if (this.phase !== 'lobby' && this.phase !== 'result') return this.error(seat, 'not_allowed');
@@ -303,8 +311,16 @@ export class Room {
 
   private roomMessages(): Delivery[] {
     const players: [PlayerStatus, PlayerStatus] = [
-      { connected: Boolean(this.seats[0]?.connected), ready: Boolean(this.seats[0]?.ready) },
-      { connected: Boolean(this.seats[1]?.connected), ready: Boolean(this.seats[1]?.ready) },
+      {
+        connected: Boolean(this.seats[0]?.connected),
+        ready: Boolean(this.seats[0]?.ready),
+        name: this.seats[0]?.name ?? null,
+      },
+      {
+        connected: Boolean(this.seats[1]?.connected),
+        ready: Boolean(this.seats[1]?.ready),
+        name: this.seats[1]?.name ?? null,
+      },
     ];
     const wins: [number, number] = [...this.wins];
     const messages: Delivery[] = [];

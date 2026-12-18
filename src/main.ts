@@ -1,7 +1,9 @@
 // @ts-nocheck
-import { state } from './state';
+import { state, type Ghost } from './state';
 import { sfx, tone } from './audio';
 import { BIG, C, CLUTCH, JET, NINE, PATH_DT, ROUND, SAMPLE } from './config';
+import { duel, duelShot, initDuel, openDuel, updateDuel } from './duel';
+import { drawDuelFrame, drawDuelHud, drawDuelPlayers } from './duelView';
 import { boothGhost, ghostFor, replayRun, schedOf, store } from './ghosts';
 import { Sim, botRun, rad } from './sim';
 
@@ -49,8 +51,8 @@ const MONO = (px, w=700) => `${w} ${big(px)}px "JetBrains Mono", "Courier New", 
 // ################################################################
 // ================= state =================
 function setMode(m){ state.mode = m; state.modeT = 0; }
-function start(c){
-  if(c){ state.choice = c; state.ghost = ghostFor(c); }
+function start(c, ghostOverride?: Ghost){
+  if(c){ state.choice = c; state.ghost = ghostOverride || ghostFor(c); }
   if(!state.ac){ try{ state.ac = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
   state.sim = new Sim(schedOf(state.ghost)); state.fx = []; state.parts = []; state.path = []; state.shotsRec = []; state.pathT = 0; setMode('count');
 }
@@ -90,11 +92,11 @@ function down(e){
   if(state.mode === 'attract'){
     const X = x*state.W/100, Y = y*state.H/100;
     const b = state.pickBtns.find(b => X > b.x && X < b.x + b.w && Y > b.y && Y < b.y + b.h);
-    if(b){ start(b.c); }
+    if(b){ if(b.c === 'duel') openDuel(); else start(b.c); }
     return;
   }
-  if(state.mode === 'play'){ const r = state.sim.shoot(x, y, state.W/state.H); state.shotsRec.push([+state.sim.t.toFixed(2), +x.toFixed(1), +y.toFixed(1)]); onResult(r); return; }
-  if(state.mode === 'end' && state.modeT > 1.5) askName();
+  if(state.mode === 'play'){ const r = state.sim.shoot(x, y, state.W/state.H); state.shotsRec.push([+state.sim.t.toFixed(2), +x.toFixed(1), +y.toFixed(1)]); if(duel.active) duelShot(state.sim.t, x, y); onResult(r); return; }
+  if(state.mode === 'end' && state.modeT > 1.5 && !duel.active) askName();
 }
 function move(e){ const [x, y] = toPct(e); state.ptr.x = x; state.ptr.y = y; state.ptr.seen = true; }
 cv.addEventListener('mousedown', down);
@@ -110,7 +112,10 @@ addEventListener('keydown', e => {
   if(k === 'o') openPanel();                                         // staff: booth operator panel
   if(k === 'f'){ try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(err){} }
   if(k === ' ' && (state.mode === 'attract' || state.mode === 'board')) start(state.choice);
-  if(state.mode === 'attract' && ['1','2','3','4','5'].includes(k)) start(['normal','hard','pro','impossible','booth'][+k - 1]);
+  if(state.mode === 'attract' && ['1','2','3','4','5'].includes(k)){
+    if(k === '5') openDuel();
+    else start(['normal','hard','pro','impossible'][+k - 1]);
+  }
 });
 function askName(){ setMode('name'); nameEl.value = ''; nameEl.style.display = 'block'; nameEl.focus(); }
 nameEl.addEventListener('keydown', e => { if(e.key === 'Enter') saveName(); });
@@ -124,6 +129,7 @@ function saveName(){
     state.ghost = {name:nm, seed:state.SEED, impossible: state.choice === 'impossible', pts:state.sim.pts, final:state.sim.score, path: state.path, shots:state.shotsRec, aspect:state.W/state.H, at:Date.now()};
     state.ghosts.push(state.ghost); state.ghosts = state.ghosts.slice(-12); store.set('ghosts', state.ghosts); store.set('active', state.ghost.at); state.recordAsPro = false;
   }
+  if(state.choice === 'pro'){ state.ghost = ghostFor('pro'); startReplay(); }
   state.idleT = 0; setMode('board');
 }
 
@@ -134,7 +140,9 @@ function update(dt){
     const k = Math.min(1, dt*1.4), ease = v => v*v*(3 - 2*v);
     state.skyRaw += ((live && live.cloud9 ? 1 : 0) - state.skyRaw)*k; state.jetRaw += ((live && live.jet ? 1 : 0) - state.jetRaw)*k;
     state.skyAmt = ease(Math.min(1, Math.max(0, state.skyRaw))); state.jetAmt = ease(Math.min(1, Math.max(0, state.jetRaw))); }
+  updateDuel(dt);
   state.modeT += dt; state.idleT += dt; state.shake = Math.max(0, state.shake - dt); state.flash = Math.max(0, state.flash - dt*1.5);
+  if(duel.active && state.mode === 'end') state.idleT = 0;
   if(state.mode === 'attract'){
     const rs = state.replay.sim; rs.step(dt); for(const ev of rs.events.splice(0)) onResult(ev, true);
     while(state.replay.shot < state.ghost.shots.length && state.ghost.shots[state.replay.shot][0] <= rs.t){
@@ -412,8 +420,8 @@ function drawLegend(y, withDecoy){
 
 function drawPick(cy){
   // difficulty = which ghost you race
-  const opts = [['normal', 'NORMAL', 'vs HOUSE ' + state.HOUSE.final, C.sky], ['hard', 'HARD', 'vs ACE ' + state.ACE.final, C.foe], ['pro', 'PRO', 'vs the developer ' + state.DEV.final, C.gold], ['impossible', 'IMPOSSIBLE', 'decoys · vs AI ' + state.IMP.final, C.decoy]];
-  const booth = boothGhost(); if(booth) opts.push(['booth', 'BOOTH PRO', 'vs ' + booth.name + ' ' + booth.final, '#ffffff']);
+  const booth = boothGhost();
+  const opts = [['normal', 'NORMAL', 'vs HOUSE ' + state.HOUSE.final, C.sky], ['hard', 'HARD', 'vs ACE ' + state.ACE.final, C.foe], ['pro', 'PRO', booth ? 'vs ' + booth.name + ' ' + booth.final : 'vs the developer ' + state.DEV.final, C.gold], ['impossible', 'IMPOSSIBLE', 'decoys · vs AI ' + state.IMP.final, C.decoy], ['duel', 'DUEL', '2 players · 2 screens', C.red]];
   const n = opts.length, tall = state.W < state.H*1.1, gap = state.S*2;
   const cols = tall ? 2 : n, bw = tall ? (state.W*.92 - gap)/2 : Math.min(state.S*40, (state.W*.94 - gap*(n - 1))/n), bh = state.S*11;
   state.pickBtns = opts.map(([c, head, sub, col], i) => {
@@ -462,8 +470,25 @@ function draw(){
     if(state.recordAsPro) text('RECORDING PRO GHOST', state.W/2, state.H*.86, HEAD(state.S*3), C.gold);
   }
   if(state.mode === 'play'){
-    drawGhost(state.sim.t);
-    state.sim.targets.forEach(drawTarget); drawFx(); drawRace(); drawHud(state.sim);
+    if(duel.active){
+      const ghost = ghostPos(state.sim.t);
+      const opponentSeat = duel.seat === 0 ? 1 : 0;
+      drawDuelPlayers(cx, state.W, state.H, state.S, state.sim.t, duel.names[opponentSeat] || `P${opponentSeat + 1}`, duel.opponent, ghost ? {x:ghost[0], y:ghost[1]} : null);
+    } else drawGhost(state.sim.t);
+    state.sim.targets.forEach(drawTarget); drawFx();
+    if(duel.active){
+      const opponentSeat = duel.seat === 0 ? 1 : 0;
+      drawDuelHud(cx, state.W, state.H, state.S, {
+        yourScore: state.sim.score,
+        opponentName: duel.names[opponentSeat] || `P${opponentSeat + 1}`,
+        opponentScore: duel.opponent?.score ?? 0,
+        timeLeft: ROUND - state.sim.t,
+        ghostName: state.ghost.name,
+        ghostScore: ghostScore(state.sim.t),
+        multiplier: state.sim.mult,
+        streak: state.sim.combo,
+      });
+    } else { drawRace(); drawHud(state.sim); }
   }
   if(state.mode === 'end' || state.mode === 'name'){
     const won = state.sim.score >= state.ghost.final;
@@ -493,7 +518,8 @@ function draw(){
   }
   if(state.flash > 0){ cx.fillStyle = 'rgba(255,255,255,' + (state.flash*.35) + ')'; cx.fillRect(0, 0, state.W, state.H); }
   if(state.ptr.seen) crosshair(state.ptr.x, state.ptr.y, state.mode === 'play' ? C.gold : C.ink, state.mode === 'play' ? .95 : .5, state.mode === 'play' ? 1.4 : 1);
-  text('a Yuyu Studio game', state.W - state.S*3, state.S*3.4, MONO(state.S*1.5, 400), C.dim, 'right');
+  if(!duel.active || (state.mode !== 'count' && state.mode !== 'play')) text('a Yuyu Studio game', state.W - state.S*3, state.S*3.4, MONO(state.S*1.5, 400), C.dim, 'right');
+  if(duel.active && (state.mode === 'count' || state.mode === 'play')) drawDuelFrame(cx, state.W, state.H, state.S);
   cx.restore();
 }
 
@@ -514,7 +540,7 @@ function renderPanel(){
   panel.innerHTML = `
     <h2>Booth operator</h2>
     <p class="m">${state.plays} runs played on this screen · ${boothGhost() ? 'booth PRO: ' + esc(boothGhost().name) : 'no booth PRO yet'}</p>
-    <h3>Booth PRO ghost (extra option on the start screen)</h3>
+    <h3>Booth PRO ghost (replaces PRO on the start screen)</h3>
     <button data-a="rec" class="${state.recordAsPro ? 'on' : ''}">${state.recordAsPro ? 'Recording: next run becomes a pro ghost' : 'Record the next run as a booth PRO ghost'}</button>
     <ul>
       ${mine.map(g => `<li><button data-a="use" data-i="${g.at}" class="${boothGhost() === g ? 'on' : ''}">${esc(g.name)} · ${g.final}</button>
@@ -532,7 +558,10 @@ panel.addEventListener('click', e => {
   const confirm2 = key => { if(armed === key){ armed = ''; return true; } armed = key; renderPanel(); return false; };
   if(a !== 'del' && a !== 'reset' && a !== 'seed') armed = '';
   if(a === 'rec') state.recordAsPro = !state.recordAsPro;
-  if(a === 'use'){ const g = state.ghosts.find(g => String(g.at) === i); store.set('active', g ? g.at : null); }
+  if(a === 'use'){
+    const g = state.ghosts.find(g => String(g.at) === i); store.set('active', g ? g.at : null);
+    if(state.choice === 'pro'){ state.ghost = ghostFor('pro'); startReplay(); }
+  }
   if(a === 'copy'){
     // the run as text, so it can be sent to the developer and built into the game
     const g = state.ghosts.find(g => String(g.at) === i);
@@ -542,7 +571,12 @@ panel.addEventListener('click', e => {
     try{ navigator.clipboard.writeText(data).then(() => { armed = 'copied' + i; renderPanel(); }).catch(manual); }catch(err){ manual(); }
     return;
   }
-  if(a === 'del'){ if(!confirm2('del' + i)) return; state.ghosts = state.ghosts.filter(g => String(g.at) !== i); store.set('ghosts', state.ghosts); if(!state.ghosts.includes(state.ghost)){ state.choice = 'normal'; state.ghost = state.HOUSE; } startReplay(); }
+  if(a === 'del'){
+    if(!confirm2('del' + i)) return;
+    state.ghosts = state.ghosts.filter(g => String(g.at) !== i); store.set('ghosts', state.ghosts);
+    if(state.choice === 'pro'){ state.ghost = ghostFor('pro'); startReplay(); }
+    else if(!state.ghosts.includes(state.ghost)){ state.choice = 'normal'; state.ghost = state.HOUSE; startReplay(); }
+  }
   if(a === 'reset'){ if(!confirm2('reset')) return; state.board = []; state.plays = 0; state.lastRank = -1; store.set('board', state.board); store.set('plays', 0); }
   if(a === 'full'){ try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(err){} }
   if(a === 'close'){ closePanel(); return; }
@@ -554,6 +588,11 @@ panel.addEventListener('click', e => {
 // stays in src/main.ts
 // ################################################################
 // ================= loop =================
+initDuel({
+  startRound: level => start(level, level === 'pro' ? state.DEV : undefined),
+  toStartScreen: () => { state.idleT = 0; startReplay(); setMode('attract'); },
+  roundEnded: () => { if(state.mode !== 'end') setMode('end'); state.idleT = 0; },
+});
 addEventListener('resize', resize); resize();
 let last = performance.now();
 function frame(t){

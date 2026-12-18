@@ -57,7 +57,7 @@ export function boothGhost(): Ghost | null {
 }
 
 export function ghostFor(c: GhostChoice): Ghost {
-  return c === 'hard' ? state.ACE : c === 'pro' ? state.DEV : c === 'impossible' ? state.IMP : c === 'booth' ? (boothGhost() || state.DEV) : state.HOUSE;
+  return c === 'hard' ? state.ACE : c === 'pro' ? (boothGhost() || state.DEV) : c === 'impossible' ? state.IMP : state.HOUSE;
 }
 
 export const schedOf = (g: Ghost | null): Spawn[] => g && g.impossible ? state.SCHED_X : state.SCHED;
