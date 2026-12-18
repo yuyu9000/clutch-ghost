@@ -221,13 +221,16 @@ Full types in src/duel.ts, no `any`, no @ts-ignore. Single player must not chang
 src/main.ts has @ts-nocheck, so the build does not report missing imports. Search main.ts for every name you added, moved or whose import you changed, and make sure each one is imported. Finish by running `npm test` and `npm run build`.
 ```
 
-## D7. Connection fixes
+## D7. Duel fixes
 
 ```text
-Read docs/duel-plan.md first, "Reconnect". Fix two problems in the connection, with a test for each.
+Read docs/duel-plan.md first, "Reconnect". Fix these five problems, with a test for each where a unit test is possible.
 
 1. Two tabs with the same player id replace each other forever, because the replaced tab reconnects. In relay/src/index.ts, close a replaced connection with code 4001 instead of 1000. In src/net.ts, when the socket closes with code 4001, do not reconnect: set the status to 'closed'. In src/duel.ts, show "This duel is open in another tab" in that case, with only a button back to the start screen.
 2. A player who is disconnected when the round ends never gets the result, so their screen waits forever. In relay/src/room.ts, keep the last end message, also in toJSON and fromJSON. When a player joins while the phase is 'result', send them that message again right after the room message. Clear it when a new round starts or the room returns to the lobby. In src/duel.ts, receiving the same result twice must not change anything.
+3. ANOTHER ROUND ends the new round at once, with the scores of the round before. When the start message arrives the game is still in the 'end' mode, so updateDuel sends a new end message straight away, and the server finishes the new round with those scores. In src/duel.ts, set endSentForRound = true in the start handler, and set it to false right after hooks.startRound(level) is called.
+4. During a duel round the time left is drawn on top of the DUEL tag at the top center. In src/duelView.ts, move the time below the tag, so neither covers the other at 390x844 and at 1280x720.
+5. The ghost's pale ring and its GHOST label cannot be seen when the sky turns light on Cloud 9. In src/duelView.ts, draw a thin dark outline under the ring and the label, as the game does for other text on a light sky.
 
-Change only relay/src/index.ts, relay/src/room.ts, src/net.ts, src/duel.ts and the test files. No `any`, no @ts-ignore. Finish by running `npm run relay:check`, `npm test` and `npm run build`.
+Change only relay/src/index.ts, relay/src/room.ts, src/net.ts, src/duel.ts, src/duelView.ts and the test files. No `any`, no @ts-ignore. Finish by running `npm run relay:check`, `npm test` and `npm run build`.
 ```
