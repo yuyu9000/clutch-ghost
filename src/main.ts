@@ -17,6 +17,7 @@ const nameEl = document.getElementById('name');
 function resize(){
   const d = Math.min(window.devicePixelRatio || 1, 2);
   state.W = innerWidth; state.H = innerHeight; state.S = Math.min(state.W, state.H) / 100;
+  cv.style.width = state.W + 'px'; cv.style.height = state.H + 'px';
   cv.width = state.W*d; cv.height = state.H*d; cx.setTransform(d,0,0,d,0,0);
   state.clouds = makeClouds();
 }
@@ -593,7 +594,9 @@ initDuel({
   toStartScreen: () => { state.idleT = 0; startReplay(); setMode('attract'); },
   roundEnded: () => { if(state.mode !== 'end') setMode('end'); state.idleT = 0; },
 });
-addEventListener('resize', resize); resize();
+addEventListener('resize', resize);
+if(window.visualViewport) window.visualViewport.addEventListener('resize', resize);
+resize();
 let last = performance.now();
 function frame(t){
   const dt = Math.min(.05, (t - last)/1000); last = t;
