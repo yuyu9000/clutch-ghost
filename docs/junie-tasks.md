@@ -234,3 +234,17 @@ Read docs/duel-plan.md first, "Reconnect". Fix these five problems, with a test 
 
 Change only relay/src/index.ts, relay/src/room.ts, src/net.ts, src/duel.ts, src/duelView.ts and the test files. No `any`, no @ts-ignore. Finish by running `npm run relay:check`, `npm test` and `npm run build`.
 ```
+
+## D8. Mobile viewport and touch fix
+
+```text
+On a phone browser whose toolbar is visible, the canvas is 100vh tall (the height without the toolbar) but the game draws and reads touches in innerWidth x innerHeight. The picture is stretched, the bottom of it (score and time) is hidden behind the toolbar, and a tap lands below the point that was touched, so taps on targets miss. This was already in the original single file.
+
+Fix only this, in src/main.ts and index.html:
+1. In resize(), after setting state.W and state.H, set the canvas CSS size to exactly that: cv.style.width = state.W + 'px'; cv.style.height = state.H + 'px'.
+2. Also call resize() when window.visualViewport fires 'resize', if visualViewport exists.
+3. In index.html, change the canvas rule to: canvas{display:block;position:fixed;left:0;top:0;cursor:none}. Do not change any other rule.
+
+Do not change anything else: no drawing, no game rules, no sizes, no text. The picture on a desktop must stay exactly the same.
+Finish by running `npm test` and `npm run build`.
+```
