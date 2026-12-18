@@ -633,7 +633,7 @@ function handleRoundEnd(message: ServerEndMessage, current: DuelClient): void {
   const otherSeat: Seat = duel.seat === 0 ? 1 : 0;
   if (message.finals[otherSeat] === null || !duel.opponent?.connected) opponentLeft = true;
   showResultOverlay();
-  hooks?.roundEnded();
+  if (state.sim && (state.mode === 'count' || state.mode === 'play')) hooks?.roundEnded();
 }
 
 function joinAnotherRoom(): void {
