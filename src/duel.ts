@@ -44,6 +44,7 @@ interface DuelElements {
   root: HTMLDivElement;
   roomScreen: HTMLDivElement;
   resultScreen: HTMLElement;
+  replacedScreen: HTMLElement;
   code: HTMLDivElement;
   qr: HTMLCanvasElement;
   level: HTMLDivElement;
@@ -101,6 +102,7 @@ let waitingForResult = false;
 let opponentLeft = false;
 let resultMessage: ServerEndMessage | null = null;
 let resultNames: [string | null, string | null] | null = null;
+let replacedTab = false;
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -228,10 +230,17 @@ function buildScreen(): DuelElements {
   resultButtons.append(anotherRound, changeLevelButton, resultLeave);
   resultFrame.append(resultDetails, resultButtons);
   resultScreen.append(resultFrame);
-  root.append(roomScreen, resultScreen);
+  const replacedScreen = element('main', 'duel-replaced-screen');
+  replacedScreen.hidden = true;
+  const replacedFrame = element('section', 'duel-replaced-frame');
+  replacedFrame.append(element('h1', 'duel-replaced-title', 'DUEL'));
+  replacedFrame.append(element('div', 'duel-replaced-message', 'This duel is open in another tab'));
+  replacedFrame.append(makeButton('BACK TO START SCREEN', 'duel-button duel-replaced-back', () => leaveDuel()));
+  replacedScreen.append(replacedFrame);
+  root.append(roomScreen, resultScreen, replacedScreen);
 
   return {
-    root, roomScreen, resultScreen, code, qr, level, previousLevel, nextLevel, name, players, start,
+    root, roomScreen, resultScreen, replacedScreen, code, qr, level, previousLevel, nextLevel, name, players, start,
     connection, message, joinCode, join, resultHeading, waitingFor, resultDetails, yourScore,
     opponentScore, ghostResult, yourWins, opponentWins, resultStatus, anotherRound,
     changeLevel: changeLevelButton,
@@ -277,6 +286,13 @@ function updateQr(): void {
 
 function updateScreen(): void {
   if (!elements) return;
+  if (replacedTab) {
+    elements.roomScreen.hidden = true;
+    elements.resultScreen.hidden = true;
+    elements.replacedScreen.hidden = false;
+    return;
+  }
+  elements.replacedScreen.hidden = true;
   if (showingResult) {
     elements.roomScreen.hidden = true;
     elements.resultScreen.hidden = false;
@@ -460,6 +476,7 @@ function connectRoom(code: string, create: boolean, attempts = 0): void {
   joinedOnSocket = false;
   connectionStatus = 'connecting';
   statusMessage = '';
+  pendingStart = null;
   duel.active = true;
   duel.seat = null;
   duel.level = 'normal';
@@ -469,12 +486,13 @@ function connectRoom(code: string, create: boolean, attempts = 0): void {
   duel.code = code;
   duel.phase = 'lobby';
   duel.ready = false;
-  endSentForRound = false;
+  endSentForRound = true;
   showingResult = false;
   waitingForResult = false;
   opponentLeft = false;
   resultMessage = null;
   resultNames = null;
+  replacedTab = false;
   setRoomUrl(code);
   showOverlay();
 
@@ -484,6 +502,11 @@ function connectRoom(code: string, create: boolean, attempts = 0): void {
     if (client !== current) return;
     connectionStatus = status;
     if (status === 'reconnecting') joinedOnSocket = false;
+    if (status === 'closed' && current.closeCode === 4001) {
+      replacedTab = true;
+      if (elements) elements.root.hidden = false;
+      state.panelOpen = true;
+    }
     updateScreen();
   });
   current.on('room', (message) => onRoom(message, current));
@@ -524,7 +547,7 @@ function connectRoom(code: string, create: boolean, attempts = 0): void {
     state.recordAsPro = false;
     duel.level = message.level;
     duel.phase = 'playing';
-    endSentForRound = false;
+    endSentForRound = true;
     showingResult = false;
     waitingForResult = false;
     opponentLeft = false;
@@ -645,6 +668,7 @@ function leaveDuel(): void {
   opponentLeft = false;
   resultMessage = null;
   resultNames = null;
+  replacedTab = false;
   statusMessage = '';
   if (elements) elements.root.hidden = true;
   state.panelOpen = false;
@@ -701,6 +725,7 @@ export function updateDuel(dt: number): void {
       const { level } = pendingStart;
       pendingStart = null;
       hooks?.startRound(level);
+      endSentForRound = false;
     }
   }
 

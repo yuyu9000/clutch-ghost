@@ -40,14 +40,13 @@ function crosshair(
   width: number,
   height: number,
   scale: number,
+  outlineColor?: string,
 ): void {
   const px = x * width / 100;
   const py = y * height / 100;
   const r = scale * radius;
   context.save();
   context.globalAlpha = alpha;
-  context.strokeStyle = color;
-  context.lineWidth = Math.max(1.5, scale * 0.4);
   context.beginPath();
   context.arc(px, py, r, 0, Math.PI * 2);
   context.moveTo(px - r * 1.8, py);
@@ -58,6 +57,13 @@ function crosshair(
   context.lineTo(px, py - r * 0.55);
   context.moveTo(px, py + r * 0.55);
   context.lineTo(px, py + r * 1.8);
+  if (outlineColor) {
+    context.strokeStyle = outlineColor;
+    context.lineWidth = Math.max(2.5, scale * 0.85);
+    context.stroke();
+  }
+  context.strokeStyle = color;
+  context.lineWidth = Math.max(1.5, scale * 0.4);
   context.stroke();
   context.restore();
 }
@@ -126,13 +132,18 @@ export function drawDuelPlayers(
   }
 
   if (ghostPosition) {
-    crosshair(context, ghostPosition.x, ghostPosition.y, C.cloud, 0.72, 1.6, width, height, scale);
+    crosshair(context, ghostPosition.x, ghostPosition.y, C.cloud, 0.72, 1.6, width, height, scale, C.bg);
     context.save();
     context.fillStyle = C.cloud;
     context.font = `400 ${Math.max(9, scale * 1.6)}px "JetBrains Mono", monospace`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.fillText('GHOST', ghostPosition.x * width / 100, ghostPosition.y * height / 100 - scale * 3.8, width * 0.25);
+    const labelX = ghostPosition.x * width / 100;
+    const labelY = ghostPosition.y * height / 100 - scale * 3.8;
+    context.lineWidth = Math.max(2, scale * 0.5);
+    context.strokeStyle = C.bg;
+    context.strokeText('GHOST', labelX, labelY, width * 0.25);
+    context.fillText('GHOST', labelX, labelY, width * 0.25);
     context.restore();
   }
 }
@@ -214,7 +225,7 @@ export function drawDuelFrame(
   context.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
 
   const tagWidth = scale * 14;
-  const tagHeight = scale * 4;
+  const tagHeight = scale * 3;
   const tagX = (width - tagWidth) / 2;
   const tagY = inset;
   context.fillStyle = C.bg;

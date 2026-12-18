@@ -237,6 +237,30 @@ describe('room round rules', () => {
     expect(room.toJSON().seats[0]).toMatchObject({ connected: true, id: 'player-one-secret' });
   });
 
+  it('replays and persists the last result for a player reconnecting between rounds', () => {
+    const room = roomWithPlayers();
+    readyBoth(room, 10);
+    room.message(0, { type: 'end', final: 120 }, 20);
+    const finished = room.message(1, { type: 'end', final: 90 }, 21);
+    const result = serverMessages(finished, 'end')[0].message;
+
+    room.disconnect(0, 22);
+    const joined = room.join('player-one-secret', false, 23);
+    if (joined.seat === null) throw new Error('Returning player did not keep their seat');
+    const ownMessages = joined.deliveries
+      .filter(({ seat }) => seat === 0)
+      .map(({ message: value }) => value);
+    expect(ownMessages).toHaveLength(2);
+    expect(ownMessages[0]).toMatchObject({ type: 'room', phase: 'result' });
+    expect(ownMessages[1]).toEqual(result);
+
+    const restored = Room.fromJSON(JSON.parse(JSON.stringify(room.toJSON())) as ReturnType<Room['toJSON']>);
+    expect((restored.toJSON() as { lastEnd?: unknown }).lastEnd).toEqual(result);
+    readyBoth(restored, 30);
+    expect(restored.phase).toBe('playing');
+    expect((restored.toJSON() as { lastEnd?: unknown }).lastEnd).toBeNull();
+  });
+
   it('allows only seat zero to change the level and clears readiness', () => {
     const room = roomWithPlayers();
     room.message(0, { type: 'ready', ready: true }, 2);

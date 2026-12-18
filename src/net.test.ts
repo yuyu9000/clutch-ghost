@@ -25,9 +25,9 @@ class FakeWebSocket implements WebSocketLike {
     this.onmessage?.({ data: JSON.stringify(message) } as MessageEvent<unknown>);
   }
 
-  drop(): void {
+  drop(code = 1006): void {
     this.readyState = 3;
-    this.onclose?.({} as CloseEvent);
+    this.onclose?.({ code } as CloseEvent);
   }
 
   send(data: string): void {
@@ -120,6 +120,24 @@ describe('DuelClient reconnect and delivery', () => {
     expect(sockets).toHaveLength(1);
     vi.advanceTimersByTime(30_000);
     expect(sockets).toHaveLength(1);
+  });
+
+  it('does not reconnect when another tab replaces this connection', () => {
+    vi.useFakeTimers();
+    const { client, sockets } = createClient();
+    const statuses: ConnectionStatus[] = [];
+    client.on('status', (status) => statuses.push(status));
+    client.connect(true);
+    sockets[0].open();
+    sockets[0].receive(makeRoom());
+
+    sockets[0].drop(4001);
+
+    expect(client.closeCode).toBe(4001);
+    expect(statuses.at(-1)).toBe('closed');
+    vi.advanceTimersByTime(10_000);
+    expect(sockets).toHaveLength(1);
+    client.close();
   });
 
   it('ignores not_allowed and buffers only the latest score and end while disconnected', () => {

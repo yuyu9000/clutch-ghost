@@ -518,7 +518,7 @@ function draw(){
   }
   if(state.flash > 0){ cx.fillStyle = 'rgba(255,255,255,' + (state.flash*.35) + ')'; cx.fillRect(0, 0, state.W, state.H); }
   if(state.ptr.seen) crosshair(state.ptr.x, state.ptr.y, state.mode === 'play' ? C.gold : C.ink, state.mode === 'play' ? .95 : .5, state.mode === 'play' ? 1.4 : 1);
-  if(!duel.active || (state.mode !== 'count' && state.mode !== 'play')) text('a Yuyu Studio game', state.W - state.S*3, state.S*3.4, MONO(state.S*1.5, 400), C.dim, 'right');
+  if(!duel.active) text('a Yuyu Studio game', state.W - state.S*3, state.S*3.4, MONO(state.S*1.5, 400), C.dim, 'right');
   if(duel.active && (state.mode === 'count' || state.mode === 'play')) drawDuelFrame(cx, state.W, state.H, state.S);
   cx.restore();
 }

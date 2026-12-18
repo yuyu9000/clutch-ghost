@@ -157,8 +157,13 @@ export class DuelClient {
   private latestEnd: Extract<OutgoingMessage, { type: 'end' }> | null = null;
   private pendingScore: Extract<OutgoingMessage, { type: 'score' }> | null = null;
   private pendingEnd: Extract<OutgoingMessage, { type: 'end' }> | null = null;
+  private lastCloseCode: number | null = null;
   private readonly statusHandlers = new Set<(status: ConnectionStatus) => void>();
   private readonly messageHandlers = new Map<MessageType, Set<(message: ServerMessage) => void>>();
+
+  get closeCode(): number | null {
+    return this.lastCloseCode;
+  }
 
   constructor(
     relayUrl: string,
@@ -265,7 +270,7 @@ export class DuelClient {
       this.handleMessage(message);
     };
     socket.onerror = () => this.handleDisconnect(socket);
-    socket.onclose = () => this.handleDisconnect(socket);
+    socket.onclose = (event) => this.handleDisconnect(socket, event.code);
   }
 
   private handleMessage(message: ServerMessage): void {
@@ -336,10 +341,17 @@ export class DuelClient {
     return this.socket?.readyState === 1;
   }
 
-  private handleDisconnect(socket: WebSocketLike): void {
+  private handleDisconnect(socket: WebSocketLike, code?: number): void {
     if (this.socket !== socket || this.closed) return;
     this.socket = null;
     this.joined = false;
+    if (code === 4001) {
+      this.lastCloseCode = code;
+      this.closed = true;
+      this.clearTimers();
+      this.setStatus('closed');
+      return;
+    }
     if (this.latestScore) this.pendingScore = this.latestScore;
     if (this.latestEnd) this.pendingEnd = this.latestEnd;
     if (this.scoreTimer !== null) {

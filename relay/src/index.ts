@@ -51,6 +51,7 @@ function stateSignature(snapshot: RoomSnapshot): string {
     phase: snapshot.phase,
     level: snapshot.level,
     wins: snapshot.wins,
+    lastEnd: snapshot.lastEnd,
     seats: snapshot.seats.map((player) => player && ({
       id: player.id,
       name: player.name,
@@ -225,7 +226,7 @@ export class DuelRoom {
       if (!attachment || attachment.id !== id || attachment.replaced) continue;
       attachment.replaced = true;
       socket.serializeAttachment(attachment);
-      socket.close(1000, 'Connection replaced');
+      socket.close(4001, 'Connection replaced');
     }
   }
 

@@ -45,6 +45,7 @@ export interface RoomSnapshot {
   lastActivityAt: number;
   emptySince: number | null;
   expired: boolean;
+  lastEnd?: Extract<ServerMessage, { type: 'end' }> | null;
 }
 
 export interface Delivery {
@@ -75,6 +76,7 @@ export class Room {
   emptySince: number | null;
   expired: boolean;
   private seats: [SeatState | null, SeatState | null];
+  private lastEnd: Extract<ServerMessage, { type: 'end' }> | null;
 
   constructor(now = 0) {
     this.phase = 'lobby';
@@ -87,6 +89,7 @@ export class Room {
     this.emptySince = now;
     this.expired = false;
     this.seats = [null, null];
+    this.lastEnd = null;
   }
 
   join(id: string, create: boolean, now: number): JoinResult {
@@ -115,7 +118,9 @@ export class Room {
       };
     }
     this.emptySince = null;
-    return { seat: joinedSeat, deliveries: this.roomMessages() };
+    const deliveries = this.roomMessages();
+    if (this.phase === 'result' && this.lastEnd) deliveries.push({ seat: joinedSeat, message: this.lastEnd });
+    return { seat: joinedSeat, deliveries };
   }
 
   message(seat: Seat, message: MessageFromPlayer, now: number): Delivery[] {
@@ -196,7 +201,10 @@ export class Room {
         deliveries.push(...this.finishRound(otherSeat(deadline.seat)));
       } else {
         this.seats[deadline.seat] = null;
-        if (this.phase === 'result') this.phase = 'lobby';
+        if (this.phase === 'result') {
+          this.phase = 'lobby';
+          this.lastEnd = null;
+        }
         this.updateEmptySince(now);
         deliveries.push(...this.roomMessages());
       }
@@ -220,6 +228,7 @@ export class Room {
       lastActivityAt: this.lastActivityAt,
       emptySince: this.emptySince,
       expired: this.expired,
+      lastEnd: this.lastEnd,
     };
   }
 
@@ -235,11 +244,13 @@ export class Room {
     room.lastActivityAt = snapshot.lastActivityAt;
     room.emptySince = snapshot.emptySince;
     room.expired = snapshot.expired;
+    room.lastEnd = snapshot.lastEnd ?? null;
     return room;
   }
 
   private startRound(now: number): Delivery[] {
     this.phase = 'playing';
+    this.lastEnd = null;
     this.round++;
     this.startsAt = now + ROUND_START_DELAY;
     this.roundDeadline = this.startsAt + ROUND_TIMEOUT;
@@ -282,6 +293,7 @@ export class Room {
     this.roundDeadline = null;
     this.startsAt = null;
     const result: ServerMessage = { type: 'end', finals, winner, wins: [...this.wins] };
+    this.lastEnd = result;
     return [...this.broadcast(result), ...this.roomMessages()];
   }
 
@@ -296,6 +308,7 @@ export class Room {
       this.phase = 'lobby';
       this.startsAt = null;
       this.roundDeadline = null;
+      this.lastEnd = null;
     }
     this.clearReady();
     this.updateEmptySince(this.lastActivityAt);
