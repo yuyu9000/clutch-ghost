@@ -266,10 +266,11 @@ function updateQr(): void {
   image.addData(url);
   image.make();
 
-  const size = 320;
   const modules = image.getModuleCount();
   const margin = 4;
-  const cell = size / (modules + margin * 2);
+  const total = modules + margin * 2;
+  const cell = Math.max(1, Math.floor((qr.clientWidth || 260) * (window.devicePixelRatio || 1) / total));
+  const size = cell * total;
   qr.width = size;
   qr.height = size;
   context.fillStyle = '#ffffff';
@@ -278,7 +279,7 @@ function updateQr(): void {
   for (let row = 0; row < modules; row++) {
     for (let column = 0; column < modules; column++) {
       if (image.isDark(row, column)) {
-        context.fillRect((column + margin) * cell, (row + margin) * cell, Math.ceil(cell), Math.ceil(cell));
+        context.fillRect((column + margin) * cell, (row + margin) * cell, cell, cell);
       }
     }
   }
@@ -701,6 +702,9 @@ export function initDuel(nextHooks: DuelHooks): void {
   hooks = nextHooks;
   if (!elements) {
     elements = buildScreen();
+    window.addEventListener('resize', () => {
+      if (elements && !elements.root.hidden && !elements.roomScreen.hidden) updateQr();
+    });
     elements.name.value = savedName();
     elements.name.addEventListener('input', changeName);
     elements.joinCode.addEventListener('input', () => {
