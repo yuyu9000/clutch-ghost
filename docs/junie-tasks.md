@@ -248,3 +248,17 @@ Fix only this, in src/main.ts and index.html:
 Do not change anything else: no drawing, no game rules, no sizes, no text. The picture on a desktop must stay exactly the same.
 Finish by running `npm test` and `npm run build`.
 ```
+
+## D9. Duel QR size and sharpness
+
+```text
+On a phone the duel room QR fills the whole screen, stretched and hard to scan. Cause: D8 changed the rule `canvas{...}` in index.html to position:fixed, and that rule also hits the QR canvas. The QR is also drawn with a fractional module size, which leaves thin lines between modules.
+
+Fix only this:
+1. index.html: change the selector of the rule `canvas{display:block;position:fixed;left:0;top:0;cursor:none}` to `#c`, so it only applies to the game canvas.
+2. index.html: in `#duel .duel-qr-frame` change `width:min(72vw,280px)` to `width:min(55vw,40vh,260px)`. In the @media(min-width:700px) rule change `#duel .duel-qr-frame{width:240px}` to `#duel .duel-qr-frame{width:min(30vh,240px)}`.
+3. src/duel.ts, updateQr(): draw whole device pixels. Use total = modules + margin * 2, cell = Math.max(1, Math.floor((qr.clientWidth || 260) * (window.devicePixelRatio || 1) / total)) and size = cell * total for both qr.width and qr.height. Draw each dark module with fillRect at (column + margin) * cell, (row + margin) * cell, size cell by cell (no Math.ceil, no fractions). Keep the margin of 4 modules, the colors and the URL.
+4. Call updateQr() again on window resize while the room screen is open, so the QR stays sharp when the phone is turned.
+
+Change nothing else. Finish by running `npm test` and `npm run build`.
+```
