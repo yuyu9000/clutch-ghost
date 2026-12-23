@@ -6,6 +6,7 @@ import { duel, duelShot, initDuel, openDuel, updateDuel } from './duel';
 import { drawDuelFrame, drawDuelHud, drawDuelPlayers } from './duelView';
 import { boothGhost, ghostFor, replayRun, schedOf, store } from './ghosts';
 import { Sim, botRun, rad } from './sim';
+import { track } from './stats';
 
 // ################################################################
 // SECTION: SETUP
@@ -56,6 +57,7 @@ function start(c, ghostOverride?: Ghost){
   if(c){ state.choice = c; state.ghost = ghostOverride || ghostFor(c); }
   if(!state.ac){ try{ state.ac = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
   state.sim = new Sim(schedOf(state.ghost)); state.fx = []; state.parts = []; state.path = []; state.shotsRec = []; state.pathT = 0; setMode('count');
+  if(!duel.active) track('round_start', state.choice);
 }
 function startReplay(){ state.replay = {sim: new Sim(schedOf(state.ghost)), shot: 0}; }
 startReplay();
@@ -162,7 +164,8 @@ function update(dt){
     if(wasNine && !state.sim.cloud9) state.fx.push({x:50, y:30, txt:'streak lost', col:C.dim, a:0});
     if(state.sim.t > ROUND - CLUTCH && Math.ceil(ROUND - state.sim.t) !== lastSec) sfx.tick();
     state.pathT += dt; if(state.pathT >= PATH_DT){ state.pathT -= PATH_DT; state.path.push(+state.ptr.x.toFixed(1), +state.ptr.y.toFixed(1)); }
-    if(state.sim.t >= ROUND){ state.sim.targets = []; state.idleT = 0; state.plays++; store.set('plays', state.plays); setMode('end'); sfx.end(); }
+    if(state.sim.t >= ROUND){ state.sim.targets = []; state.idleT = 0; state.plays++; store.set('plays', state.plays); setMode('end'); sfx.end();
+      if(!duel.active) track('round_end', state.choice, state.sim.score); }
   }
   for(const f of state.fx) f.a += dt;
   state.fx = state.fx.filter(f => f.a < (f.big ? BIG : .8));
@@ -551,7 +554,8 @@ function renderPanel(){
     <h3>Today</h3>
     <button data-a="reset">${armed === 'reset' ? 'Tap again: clear the leaderboard' : 'New day: clear the leaderboard'}</button>
     <button data-a="full">Full screen</button>
-    <button data-a="close" class="go">Back to the game</button>`;
+    <button data-a="close" class="go">Back to the game</button>
+    <p class="m">Anonymous counts only (level, score, duel started). No names, tags or ids are sent.</p>`;
 }
 panel.addEventListener('click', e => {
   const b = e.target.closest('button'); if(!b) return;

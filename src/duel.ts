@@ -14,6 +14,7 @@ import {
   type StartMessage,
 } from './protocol';
 import { state } from './state';
+import { track } from './stats';
 
 interface DuelOpponent extends PlayerStatus {
   positions: { t: number; x: number; y: number }[];
@@ -548,6 +549,7 @@ function connectRoom(code: string, create: boolean, attempts = 0): void {
     state.recordAsPro = false;
     duel.level = message.level;
     duel.phase = 'playing';
+    track('duel_start', message.level);
     endSentForRound = true;
     showingResult = false;
     waitingForResult = false;
@@ -626,6 +628,7 @@ function handleRoundEnd(message: ServerEndMessage, current: DuelClient): void {
   if (client !== current || resultMessage !== null) return;
   resultMessage = message;
   resultNames = [...duel.names];
+  track('duel_round_end', duel.level);
   duel.phase = 'result';
   duel.wins = [...message.wins];
   duel.ready = false;

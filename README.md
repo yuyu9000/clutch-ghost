@@ -44,6 +44,10 @@ To deploy your own:
    npx wrangler deploy --config web.wrangler.jsonc
    ```
 
+## Privacy
+
+Anonymous gameplay counts (level, score, duel started) are sent without any personal data or identifiers. Leaderboard names, room codes and player ids are never part of these counts. Add `?nostats` to the URL to send nothing.
+
 ## How it was built
 
 Built with JetBrains WebStorm and Junie, together with Claude Code. [AI_SHOWCASE.md](AI_SHOWCASE.md) tells the story: who did what, every Junie task, and what review caught.
